@@ -30,6 +30,11 @@ Para ver os documentos verdadeiros, coloque os PDFs na pasta `manuais`, com o n�
 
 Nada disso vai para produção: o código de `lib/local` só roda em desenvolvimento, e na versão publicada uma falha continua negando o acesso.
 
+## Guia público na Vercel
+A Vercel publica somente o guia, como páginas HTML prontas. `vercel.json` já define tudo: ao importar o repositório, mantenha as opções padrão. O painel, a API e os manuais não vão para lá.
+
+`npm run guia` gera a mesma versão na pasta `guia-estatico`. O conteúdo vem de app/guia/textos.ts; o endereço da central, de scripts/gerar-guia.mjs. A estrutura das páginas está em dois lugares, app/guia/page.tsx e scripts/gerar-guia.mjs: se mudar uma, mude a outra.
+
 ## O que revisar
 - app/portal.tsx decide a tela de cada pessoa. app/visitor.tsx tem o pedido de acesso; app/admin.tsx, o painel; app/library.tsx e app/reader.tsx, os manuais. app/demo.tsx oferece uma simulação independente.
 - app/api/central.ts controla pedidos, sessões, permissões e auditoria. db/schema.ts e drizzle/ contêm a estrutura vazia.

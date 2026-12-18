@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node scripts/gerar-guia.mjs",
+  "outputDirectory": "guia-estatico",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [{ "source": "/guia", "destination": "/", "permanent": false }],
+  "headers": [{ "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }] }]
+}

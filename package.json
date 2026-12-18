@@ -10,6 +10,7 @@
     "dev": "node scripts/run-framework.mjs dev",
     "dev:mock": "node scripts/run-framework.mjs dev --mock",
     "manuais": "node scripts/importar-manuais.mjs",
+    "guia": "node scripts/gerar-guia.mjs",
     "test": "node teste.mjs",
     "build": "node scripts/run-framework.mjs build",
     "start": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/state --ip 127.0.0.1 --inspector-port 0",
