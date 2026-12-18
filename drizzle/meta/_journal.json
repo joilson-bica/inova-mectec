@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797538451531,
+      "tag": "0000_omniscient_captain_midlands",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797539204274,
+      "tag": "0001_tough_rictor",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797539642430,
+      "tag": "0002_fresh_nomad",
+      "breakpoints": true
+    }
+  ]
+}
