@@ -13,9 +13,9 @@ const link=(lingua,tela)=>'/'+[lingua!=='pt'&&lingua,tela].filter(Boolean).join(
 const foto=(nome,alt,legenda)=>`<figure><img src="/guia-publico/${nome}.webp" alt="${limpo(alt)}" width="840" height="840">${legenda?`<figcaption>${limpo(legenda)}</figcaption>`:''}</figure>`
 
 function conteudo(t,lingua,tela){
- if(!tela)return `<h2>${limpo(t.pergunta)}</h2>
+ if(!tela)return `<section class="sheetlike manual-access"><h2>${limpo(t.area)}</h2><p>${limpo(t.acesso)}</p><a class="cta full" href="${central}">${limpo(t.abrir)}</a></section>
+<h2>${limpo(t.pergunta)}</h2>
 <ul class="choices">${telas.map(x=>`<li><a class="${x}" href="${link(lingua,x)}"><b>${limpo(t[x].nome)}</b><span>${limpo(t[x].resumo)}</span></a></li>`).join('')}</ul>
-<section class="sheetlike"><h2>${limpo(t.area)}</h2><p>${limpo(t.acesso)}</p><a href="${central}">${limpo(t.abrir)}</a></section>
 <p class="hint"><a href="/guia-publico/guia-de-operacao.pdf" download>${limpo(t.baixar)}</a></p>`
  const corpo=tela==='pagamento'
   ?`<div class="pair">${foto('lavadora-pagamento','Aguardando pagamento',t.lavadora.nome)}${foto('secadora-pagamento','Aguardando pagamento',t.secadora.nome)}</div>

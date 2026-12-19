@@ -13,9 +13,9 @@ export default async function Guia({searchParams}:Busca){
   <div className="title"><h1>{tela?t[tela].nome:t.titulo}</h1>
    <nav className="langs" aria-label={t.idioma}>{(Object.keys(idiomas) as Idioma[]).map(l=><a key={l} href={link(tela,l)} lang={idiomas[l].codigo} aria-current={l===lingua?'true':undefined}>{l.toUpperCase()}</a>)}</nav></div>
   {!tela&&<>
+   <section className="sheetlike manual-access"><h2>{t.area}</h2><p>{t.acesso}</p><a className="cta full" href="/?modo=visitante">{t.abrir}</a></section>
    <h2>{t.pergunta}</h2>
    <ul className="choices">{telas.map(x=><li key={x}><a className={x} href={link(x)}><b>{t[x].nome}</b><span>{t[x].resumo}</span></a></li>)}</ul>
-   <section className="sheetlike"><h2>{t.area}</h2><p>{t.acesso}</p><a href="/?modo=visitante">{t.abrir}</a></section>
    <p className="hint"><a href="/guia-publico/guia-de-operacao.pdf" download>{t.baixar}</a></p>
   </>}
   {(tela==='lavadora'||tela==='secadora')&&<div className="howto">

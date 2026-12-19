@@ -157,6 +157,9 @@ dialog::backdrop{background:rgb(2 14 35/.55)}
 .langs{display:flex;gap:6px}
 .langs a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--control);border-radius:var(--radius);background:var(--surface);font-size:.9375rem;font-weight:600;text-decoration:none}
 .langs [aria-current]{background:var(--selected);border-color:var(--selected);color:#fff}
+.guide .manual-access{margin-top:16px;padding:16px;border-top:4px solid var(--accent)}
+.guide .manual-access p{color:var(--text-soft);margin:8px 0 0}
+.guide .manual-access .cta{margin-top:12px;min-height:52px;font-size:1.0625rem;font-weight:700}
 .choices{display:grid;gap:12px;margin-block:14px 28px}
 .choices a{display:block;padding:18px 20px;border-radius:12px;color:#fff;text-decoration:none}
 .choices b{display:block;font-size:1.25rem}.choices .lavadora{background:var(--accent)}.choices .secadora{background:var(--warn)}.choices .pagamento{background:var(--selected)}
