@@ -7,6 +7,8 @@
     "node": "24.x"
   },
   "scripts": {
+    "start": "node scripts/iniciar-local.mjs",
+    "dev": "node scripts/iniciar-local.mjs",
     "build": "tsc && node scripts/build.mjs",
     "test": "node --test tests/*.mjs"
   },

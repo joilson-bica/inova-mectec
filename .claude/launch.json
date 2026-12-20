@@ -1,8 +1,13 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "central", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5173 },
-    { "name": "central-mock", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:mock"], "port": 5173 },
-    { "name": "central-prod", "runtimeExecutable": "npm", "runtimeArgs": ["start", "--", "--port", "5180"], "port": 5180 }
+    {
+      "name": "central",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "start"
+      ],
+      "port": 3000
+    }
   ]
 }

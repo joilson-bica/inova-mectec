@@ -1,3 +1,2 @@
-// Opcional: "npm run dev" já faz esta preparação.
-import {prepararLocal} from './scripts/preparar-local.mjs'
-console.log(await prepararLocal())
+// Atalho: "node iniciar.mjs" faz o mesmo que "npm start".
+import './scripts/iniciar-local.mjs'
