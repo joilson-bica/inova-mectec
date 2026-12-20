@@ -26,7 +26,6 @@ Copie .env.example para .env.local. Preencha com os valores da homologação. Nu
 | SUPABASE_SECRET_KEY | Chave secreta (sb_secret_…), em Settings > API Keys. Só no servidor (Vercel) e no .env.local, nunca no navegador |
 | ADMIN_UID | UUID exato do administrador confirmado |
 | MECTEC_WHATSAPP | Número internacional verificado, somente dígitos com 55 e DDD |
-| APP_ORIGIN | Origem HTTPS exata da Central, sem caminho nem barra final. Pode omitir em Preview se usar o domínio automático VERCEL_URL |
 
 A Central não conecta direto no Postgres: tudo passa pela SUPABASE_URL. Abra o **SQL Editor** do Supabase, cole o conteúdo de supabase/01.sql e rode. O SQL é idempotente e pode ser rodado de novo depois de atualizações.
 
@@ -62,7 +61,7 @@ No Windows use, por exemplo, "C:\\MECTEC\\pdfs". A importação usa SUPABASE_URL
 ## 4. Publicar e validar
 
 1. Faça commit em repositório privado, sem .env.local, PDFs ou segredos. No Vercel importe a pasta como projeto separado, preset Other, Node 24. O vercel.json define instalação, build e saída. A função api/central.js roda no servidor.
-2. Cadastre as variáveis da tabela no ambiente correspondente. Remova DATABASE_URL, DB_CA e IMPORT_DATABASE_URL se existirem de versões anteriores. Se a API responder erro 500, veja a mensagem "Central …" nos logs da função na Vercel. Use bancos distintos para Preview e Production. Reimplante depois de definir APP_ORIGIN. A API só aceita a origem configurada. Para Preview, teste pela URL automática exata quando APP_ORIGIN estiver ausente.
+2. Cadastre as variáveis da tabela no ambiente correspondente. Remova DATABASE_URL, DB_CA e IMPORT_DATABASE_URL se existirem de versões anteriores. Se a API responder erro 500, veja a mensagem "Central …" nos logs da função na Vercel. Use bancos distintos para Preview e Production. A Central funciona em qualquer endereço da Vercel (produção, preview ou domínio próprio); não é preciso APP_ORIGIN. Se faltar alguma variável, a API responde "Configuração incompleta:" com o nome dela. Reimplante depois de alterar variáveis.
 3. Abra /?modo=admin e entre com o administrador. Em outro celular, abra /?modo=visitante. Faça um cadastro de teste, envie a mensagem, confirme referência e número e libere um perfil. Teste bloqueio, expiração, mudança de perfil, outro navegador e reuso do código. Verifique que o painel não abre como visitante. O código vence em até 15 minutos. O login administrativo exige nova entrada ao vencer a sessão.
 4. Valide manual por manual. Operador abre 10–12. Cliente abre 10–14. Técnico abre 1–14. Confira o histórico. O registro confirma uma solicitação, não prova leitura nem entrega pelo WhatsApp. Os dados do painel não são paginados. Antes de escalar, revisar retenção, limites de tráfego e volume do banco.
 5. Planeje a transição dos usuários. Não há migração automática de históricos, autorizações ou cookies do Sites. Para este pacote, faça novo cadastro e validação no domínio novo. Mantenha o anterior disponível até concluir a transferência ou providencie migração revisada antes da troca.

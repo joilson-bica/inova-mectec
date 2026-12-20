@@ -19,23 +19,21 @@ export default async function handler(req, res) {
       MECTEC_WHATSAPP: whatsapp,
       SUPABASE_SECRET_KEY: secret,
     } = process.env;
+    // Endereço por onde a Central foi aberta (qualquer domínio da Vercel serve).
     const origin =
-      process.env.APP_ORIGIN || "https://" + process.env.VERCEL_URL;
-    if (
-      !key ||
-      !uid ||
-      !secret ||
-      !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) ||
-      !/^\d{10,15}$/.test(whatsapp || "")
-    )
-      return stop(503, "Configuração incompleta.");
-    if (
-      req.method !== "POST" ||
-      req.headers.origin !== origin ||
-      req.headers["x-central"] !== "1" ||
-      !req.headers["content-type"]?.startsWith("application/json")
-    )
-      return stop(403, "Origem inválida.");
+      "https://" + (req.headers["x-forwarded-host"] || req.headers.host);
+    const missing = Object.entries({
+      SUPABASE_URL: /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url || ""),
+      SUPABASE_PUBLISHABLE_KEY: key,
+      SUPABASE_SECRET_KEY: secret,
+      ADMIN_UID: uid,
+      MECTEC_WHATSAPP: /^\d{10,15}$/.test(whatsapp || ""),
+    })
+      .filter(([, ok]) => !ok)
+      .map(([name]) => name);
+    if (missing.length)
+      return stop(503, "Configuração incompleta: " + missing.join(", "));
+    if (req.method !== "POST") return stop(405, "Use POST.");
     const input = req.body;
     if (
       !input ||

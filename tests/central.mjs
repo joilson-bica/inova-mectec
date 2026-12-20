@@ -109,15 +109,13 @@ for (const [i, level] of levels.entries())
     assert.equal((await redeem(last)).status, 400);
     assert.equal((await call(restored, "read", { b: 10, p: 0 })).status, 403);
   });
-test("API Vercel com Auth simulado, cookies e origem", async (t) => {
-  const origin = guest.origin;
+test("API Vercel com Auth simulado, cookies e configuração", async (t) => {
+  const host = new URL(guest.origin).host;
   Object.assign(process.env, {
     SUPABASE_URL: "https://teste.supabase.co",
     SUPABASE_PUBLISHABLE_KEY: "dummy",
     ADMIN_UID: "owner",
-    APP_ORIGIN: origin,
     MECTEC_WHATSAPP: guest.whatsapp,
-    SUPABASE_SECRET_KEY: SECRET,
   });
   let uid = "stranger";
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -147,7 +145,7 @@ test("API Vercel com Auth simulado, cookies e origem", async (t) => {
       {
         method: "POST",
         headers: {
-          origin,
+          host,
           "content-type": "application/json",
           "x-central": "1",
           "x-visitor": "0",
@@ -160,6 +158,13 @@ test("API Vercel com Auth simulado, cookies e origem", async (t) => {
     );
     return res;
   }
+  const incomplete = await request("status");
+  assert.equal(incomplete.code, 503);
+  assert.equal(
+    incomplete.data.error,
+    "Configuração incompleta: SUPABASE_SECRET_KEY",
+  );
+  process.env.SUPABASE_SECRET_KEY = SECRET;
   assert.equal((await request("login")).code, 403);
   uid = "owner";
   const login = await request("login");
@@ -167,9 +172,9 @@ test("API Vercel com Auth simulado, cookies e origem", async (t) => {
   const cookie = login["Set-Cookie"].split(";")[0];
   assert.equal((await request("status", cookie)).data.admin, true);
   assert.equal(
-    (await request("status", cookie, { origin: "https://other.example.org" }))
-      .code,
-    403,
+    (await request("status", cookie, { "x-forwarded-host": "outro.vercel.app" }))
+      .data.admin,
+    true,
   );
   assert.equal(
     (await request("status", cookie, { "x-visitor": "1" })).data.status,
@@ -213,7 +218,7 @@ test("API completa do visitante e alteração de perfil sem renovar", async (t) 
         method: "POST",
         headers: {
           cookie,
-          origin: guest.origin,
+          host: new URL(guest.origin).host,
           "x-central": "1",
           "x-visitor": "1",
           "content-type": "application/json",
@@ -234,6 +239,7 @@ test("API completa do visitante e alteração de perfil sem renovar", async (t) 
   });
   const p = await send("status");
   assert.equal(p.status, "pending");
+  assert.ok(p.message.includes(guest.origin + "/?modo=admin&pedido="));
   const id = "wa:" + p.message.split("pedido=")[1];
   const grant = await call(admin, "approve", { id, level: "Técnico", days: 1 });
   const { expires } = grant.data.people.find((u) => u.id === id);
