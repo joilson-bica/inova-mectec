@@ -1,0 +1,19 @@
+INOVA + MECTEC | Destaque dos manuais técnicos • revisão para Joilson
+Base de comparação: joilson-bica/inova-mectec, master 3a7b071.
+Escopo: mover o acesso técnico para cima e distingui-lo dos guias gratuitos em PT/EN/ES. Preserva links, permissões, cadastro, API e banco.
+
+A partir da raiz de uma cópia limpa atualizada, extraia o ZIP fora do projeto e ajuste o caminho do patch.
+  git switch -c revisao/destaque-manuais
+  git apply --check ../manuais.patch
+  git apply ../manuais.patch
+  git diff --check
+  git diff
+  node scripts/gerar-guia.mjs
+
+Se houver conflito, compare as versões da pasta arquivos com o código atual. Não sobrescreva alterações recentes. A pasta arquivos contém os mesmos quatro arquivos já modificados e é alternativa ao patch.
+
+Na prévia da Vercel, confira /, /en/ e /es/. Em cada idioma, o botão deve aparecer antes dos três guias e continuar apontando para a central existente. Abra um guia e volte ao início. Confira o PDF público. Testar o fluxo de um visitante novo e de um autorizado em ambiente apropriado.
+Após revisão, versione apenas os quatro arquivos alterados e aprove a publicação pelo fluxo normal do repositório.
+A Vercel gera o guia estático. A página React /guia depende da implantação separada do aplicativo. Não há mudança na página de destino do cadastro.
+
+Verificação local: Node 24 gerou 12 páginas. Nove páginas internas idênticas ao HTML anterior. Chromium em 320, 390, 430 e 1280 px, nos três idiomas. Não executado o aplicativo completo nem o fluxo de login real.

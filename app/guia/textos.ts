@@ -31,3 +31,5 @@ export const idiomas={pt,en,es}
 export type Idioma=keyof typeof idiomas
 export const telas=['lavadora','secadora','pagamento'] as const
 export type Tela=typeof telas[number]
+// Foto de cada opção na página inicial (public/guia-publico).
+export const capa:Record<Tela,string>={lavadora:'lavadora',secadora:'secadora',pagamento:'secadora-pagamento'}

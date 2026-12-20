@@ -1,0 +1,5 @@
+{
+  "debugPortAddress": "127.0.0.1:56393",
+  "defaultEntrypointService": "core:user:sites-connector-preview",
+  "userWorkerService": "core:user:sites-connector-preview"
+}

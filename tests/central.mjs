@@ -1,0 +1,219 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { service } from "../server/service.mjs";
+import { extractPass, accessNotice } from "../ui/notify.ts";
+import { levels } from "../ui/profiles.mjs";
+import pg from "pg";
+import handler from "../api/central.js";
+const db = new PGlite();
+const sql = readFileSync("supabase/01.sql", "utf8");
+const admin = {
+  admin: true,
+  adminEmail: "test@example.org",
+  token: "",
+  ip: "local",
+};
+const guest = {
+  admin: false,
+  origin: "https://central.example.org",
+  whatsapp: "5500000000000",
+  ip: "local",
+  token: "",
+};
+const call = (ctx, op, data = {}) =>
+  db.transaction((c) => service(c, { op, ...data }, ctx));
+test("SQL idempotente, páginas privadas, papel da aplicação", async () => {
+  await db.exec(sql);
+  await db.exec(sql);
+  await db.exec(
+    "insert into central.pages(book,page,image) select i,0,decode('ff','hex') from generate_series(1,12) i; set role central_runtime",
+  );
+  await assert.rejects(db.query("delete from central.pages"));
+  assert.equal((await call(guest, "read", { b: 1, p: 0 })).status, 403);
+  assert.equal((await call(guest, "status")).data.status, "guest");
+});
+for (const [i, level] of levels.entries())
+  test(level + " • pedido, código único, 14 opções, bloqueio", async () => {
+    const phone = "1000000000" + i;
+    const start = await call(guest, "whatsapp", {
+      account: "t" + i + "@example.org",
+      name: "Pessoa teste",
+      phone,
+      consent: true,
+    });
+    const user = { ...guest, token: start.session };
+    const pending = (await call(user, "status")).data;
+    assert.equal(pending.status, "pending");
+    const id =
+      "wa:" +
+      new URL(
+        new URL(pending.whatsapp).searchParams.get("text").split("\n")[1],
+      ).searchParams.get("pedido");
+    const grant = { id, level, days: 1 };
+    assert.equal((await call(user, "approve", grant)).status, 403);
+    const person = (await call(admin, "approve", grant)).data.people.find(
+      (p) => p.id === id,
+    );
+    const target = { id, phone, expires: person.expires };
+    const issue = async () =>
+      (await call(admin, "prepareReturn", target)).data.pass;
+    assert.equal((await call(user, "prepareReturn", target)).status, 403);
+    const prev = await issue(),
+      pass = await issue();
+    globalThis.location = { origin: guest.origin };
+    const msg = new URL(
+      accessNotice(person, Date.now(), pass),
+    ).searchParams.get("text");
+    assert.equal(extractPass(msg), pass);
+    assert.equal(extractPass(msg + "\n" + pass), "");
+    const redeem = (code) => call(guest, "redeemReturn", { code });
+    assert.equal((await redeem(prev)).status, 400);
+    const used = await Promise.all([redeem(pass), redeem(pass)]);
+    assert.deepEqual(used.map((r) => r.status).sort(), [200, 400]);
+    const restored = { ...guest, token: used.find((r) => r.session).session };
+    assert.equal((await call(restored, "status")).data.level, level);
+    for (let b = 1; b <= 14; b++) {
+      const ok = i === 2 || (b >= 10 && b <= 12) || (i === 1 && b >= 13);
+      const result = await call(restored, "read", { b, p: 0 });
+      assert.equal(result.status, ok ? 200 : 403, "opção " + b);
+      if (ok && b <= 12) assert.equal(result.data.image, "/w==");
+    }
+    const exp = await issue();
+    await db.query("update central.codes set expires=0");
+    assert.equal((await redeem(exp)).status, 400);
+    const last = await issue();
+    await call(admin, "block", { id });
+    assert.equal((await redeem(last)).status, 400);
+    assert.equal((await call(restored, "read", { b: 10, p: 0 })).status, 403);
+  });
+test("API Vercel com Auth simulado, cookies e origem", async (t) => {
+  const origin = guest.origin;
+  Object.assign(process.env, {
+    SUPABASE_URL: "https://teste.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "dummy",
+    ADMIN_UID: "owner",
+    APP_ORIGIN: origin,
+    MECTEC_WHATSAPP: guest.whatsapp,
+    DATABASE_URL: "postgres://example.invalid/db",
+  });
+  t.mock.method(pg.Pool.prototype, "connect", async () => ({
+    query: db.query.bind(db),
+    release() {},
+  }));
+  let uid = "stranger";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const user = { id: uid, email: admin.adminEmail, email_confirmed_at: "ok" };
+    if (url.endsWith("/user")) {
+      assert.equal(options.headers.Authorization, "Bearer fake");
+      return Response.json(user);
+    }
+    return Response.json({ access_token: "fake", expires_in: 3600, user });
+  });
+  async function request(op, cookie = "", headers = {}) {
+    const res = {
+      code: 200,
+      setHeader(k, v) {
+        this[k] = v;
+      },
+      status(n) {
+        this.code = n;
+        return this;
+      },
+      json(d) {
+        this.data = d;
+      },
+    };
+    await handler(
+      {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-central": "1",
+          "x-visitor": "0",
+          cookie,
+          ...headers,
+        },
+        body: { op, email: "test@example.org", password: "mock" },
+      },
+      res,
+    );
+    return res;
+  }
+  assert.equal((await request("login")).code, 403);
+  uid = "owner";
+  const login = await request("login");
+  assert.equal(login.code, 200);
+  const cookie = login["Set-Cookie"].split(";")[0];
+  assert.equal((await request("status", cookie)).data.admin, true);
+  assert.equal(
+    (await request("status", cookie, { origin: "https://other.example.org" }))
+      .code,
+    403,
+  );
+  assert.equal(
+    (await request("status", cookie, { "x-visitor": "1" })).data.status,
+    "guest",
+  );
+  assert.equal((await request("status")).code, 401);
+});
+test.after(() => db.close());
+test("API completa do visitante e alteração de perfil sem renovar", async (t) => {
+  t.mock.method(pg.Pool.prototype, "connect", async () => ({
+    query: db.query.bind(db),
+    release() {},
+  }));
+  let cookie = "";
+  async function send(op, body = {}) {
+    const r = {
+      code: 200,
+      setHeader(k, v) {
+        if (k === "Set-Cookie") cookie = v.split(";")[0];
+      },
+      status(n) {
+        this.code = n;
+        return this;
+      },
+      json(d) {
+        this.data = d;
+      },
+    };
+    await handler(
+      {
+        method: "POST",
+        headers: {
+          cookie,
+          origin: guest.origin,
+          "x-central": "1",
+          "x-visitor": "1",
+          "content-type": "application/json",
+          "x-real-ip": "local-guest",
+        },
+        body: { op, ...body },
+      },
+      r,
+    );
+    assert.equal(r.code, 200);
+    return r.data;
+  }
+  await send("whatsapp", {
+    account: "test@example.org",
+    phone: "10000000001",
+    name: "Cadastro teste",
+    consent: true,
+  });
+  const p = await send("status");
+  assert.equal(p.status, "pending");
+  const id = "wa:" + p.message.split("pedido=")[1];
+  const grant = await call(admin, "approve", { id, level: "Técnico", days: 1 });
+  const { expires } = grant.data.people.find((u) => u.id === id);
+  assert.equal((await send("read", { b: 1, p: 0 })).image, "/w==");
+  await call(admin, "reclassify", { id, expires, level: "Cliente" });
+  const next = await send("status");
+  assert.equal(next.level, "Cliente");
+  assert.equal(next.expires, expires);
+  await send("logout");
+  assert.equal((await send("status")).status, "guest");
+});

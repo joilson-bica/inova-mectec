@@ -6,7 +6,7 @@ export default async function Shell({atual,sair,children,rodape}:{atual?:'guia'|
  return <>
   <a className="skip" href="#conteudo">Ir para o conteúdo</a>
   {LocalBanner&&<LocalBanner/>}
-  <header><div><img className="inova" alt="INOVA" src="/logo_i.png" width={441} height={96}/><img className="mectec" alt="MECTEC" src="/logo_m.png" width={546} height={106}/>{sair&&<a href={sair} target="_top">Sair</a>}</div></header>
+  <header><div><img className="inova" alt="INOVA" src="/marca_inova.png" width={441} height={96}/><img className="mectec" alt="MECTEC" src="/marca_mectec.png" width={546} height={106}/>{sair&&<a href={sair} target="_top">Sair</a>}</div></header>
   <nav className="paths" aria-label="Seções"><div>{menu.map(([id,href,nome])=><a key={id} href={href} aria-current={atual===id?'page':undefined}>{nome}</a>)}</div></nav>
   <main id="conteudo" tabIndex={-1}>{children}</main>
   {rodape&&<footer>{rodape}</footer>}

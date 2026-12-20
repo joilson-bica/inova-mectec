@@ -1,0 +1,87 @@
+diff --git a/app/globals.css b/app/globals.css
+index 63dee26..a4e59dc 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -157,6 +157,9 @@ dialog::backdrop{background:rgb(2 14 35/.55)}
+ .langs{display:flex;gap:6px}
+ .langs a{display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--control);border-radius:var(--radius);background:var(--surface);font-size:.9375rem;font-weight:600;text-decoration:none}
+ .langs [aria-current]{background:var(--selected);border-color:var(--selected);color:#fff}
++.guide .manual-access{margin-top:16px;padding:16px;border-top:4px solid var(--accent)}
++.guide .manual-access p{color:var(--text-soft);margin:8px 0 0}
++.guide .manual-access .cta{margin-top:12px;min-height:52px;font-size:1.0625rem;font-weight:700}
+ .choices{display:grid;gap:12px;margin-block:14px 28px}
+ .choices a{display:block;padding:18px 20px;border-radius:12px;color:#fff;text-decoration:none}
+ .choices b{display:block;font-size:1.25rem}.choices .lavadora{background:var(--accent)}.choices .secadora{background:var(--warn)}.choices .pagamento{background:var(--selected)}
+diff --git a/app/guia/page.tsx b/app/guia/page.tsx
+index a2192f0..07eb3ed 100644
+--- a/app/guia/page.tsx
++++ b/app/guia/page.tsx
+@@ -13,9 +13,9 @@ export default async function Guia({searchParams}:Busca){
+   <div className="title"><h1>{tela?t[tela].nome:t.titulo}</h1>
+    <nav className="langs" aria-label={t.idioma}>{(Object.keys(idiomas) as Idioma[]).map(l=><a key={l} href={link(tela,l)} lang={idiomas[l].codigo} aria-current={l===lingua?'true':undefined}>{l.toUpperCase()}</a>)}</nav></div>
+   {!tela&&<>
++   <section className="sheetlike manual-access"><h2>{t.area}</h2><p>{t.acesso}</p><a className="cta full" href="/?modo=visitante">{t.abrir}</a></section>
+    <h2>{t.pergunta}</h2>
+    <ul className="choices">{telas.map(x=><li key={x}><a className={x} href={link(x)}><b>{t[x].nome}</b><span>{t[x].resumo}</span></a></li>)}</ul>
+-   <section className="sheetlike"><h2>{t.area}</h2><p>{t.acesso}</p><a href="/?modo=visitante">{t.abrir}</a></section>
+    <p className="hint"><a href="/guia-publico/guia-de-operacao.pdf" download>{t.baixar}</a></p>
+   </>}
+   {(tela==='lavadora'||tela==='secadora')&&<div className="howto">
+diff --git a/app/guia/textos.ts b/app/guia/textos.ts
+index 8d66b11..3962b4f 100644
+--- a/app/guia/textos.ts
++++ b/app/guia/textos.ts
+@@ -1,31 +1,31 @@
+ // Textos do guia público (INOVA_MECTEC_Central.pdf, operação básica YB6-08).
+ const pt={
+- codigo:'pt-BR',titulo:'Guia de operação',pergunta:'O que você quer fazer?',menu:'Menu',idioma:'Idioma',baixar:'Baixar o guia em PDF',
++ codigo:'pt-BR',titulo:'Guia de operação',pergunta:'Guia rápido sem cadastro',menu:'Menu',idioma:'Idioma',baixar:'Baixar o guia em PDF',
+  lavadora:{nome:'Lavadora',resumo:'Escolher o programa e iniciar',foto:'Painel da lavadora com o programa Lavagem Normal na tela e a tecla F2 em destaque'},
+  secadora:{nome:'Secadora',resumo:'Selecionar o ciclo de secagem',foto:'Painel da secadora com o programa Secagem Rápida na tela e a tecla PGM em destaque'},
+  pagamento:{nome:'Pagamento',resumo:'Já paguei e a máquina não liberou',aviso:'Não pague novamente',texto:'Enquanto o visor mostrar “Aguardando pagamento”, espere a liberação. Se o terminal já aprovou e a tela não mudar, anote o horário e o número da máquina. Procure a equipe local antes de tentar de novo.'},
+  escolha:['Escolha com as setas','Após a liberação, use as setas para destacar o programa adequado à carga. Confira o nome.'],
+  inicio:'Para iniciar, pressione',confira:'Confira a tecla indicada no rodapé do visor. Se aparecer “Aguardando pagamento”, aguarde a liberação.',
+- area:'Área técnica restrita',acesso:'Peça acesso e confirme seu e-mail. Depois, aguarde a liberação.',abrir:'Abrir a central de manuais',
++ area:'Manuais técnicos',acesso:'Peça acesso pelo botão abaixo. Já tem autorização? Use o mesmo botão e navegador do cadastro.',abrir:'Pedir acesso ou abrir manuais',
+ }
+ type Textos=typeof pt
+ const en:Textos={
+- codigo:'en',titulo:'Operating guide',pergunta:'What would you like to do?',menu:'Menu',idioma:'Language',baixar:'Download the guide as a PDF',
++ codigo:'en',titulo:'Operating guide',pergunta:'Quick guide without sign-up',menu:'Menu',idioma:'Language',baixar:'Download the guide as a PDF',
+  lavadora:{nome:'Washer',resumo:'Choose a program and start',foto:'Washer panel showing the Lavagem Normal program, with the F2 key highlighted'},
+  secadora:{nome:'Dryer',resumo:'Select a drying cycle',foto:'Dryer panel showing the Secagem Rápida program, with the PGM key highlighted'},
+  pagamento:{nome:'Payment',resumo:'I paid but the machine is still locked',aviso:'Do not pay again',texto:'While “Aguardando pagamento” is displayed, wait for the machine to unlock. If the terminal approved payment but the screen has not changed, note the time and machine number. Ask staff for help before trying again.'},
+  escolha:['Select with the arrows','Once enabled, use the arrows to highlight the right program for the load. Check its name.'],
+  inicio:'To start, press',confira:'Check the key shown at the bottom of the display. If you see “Aguardando pagamento”, wait for payment confirmation.',
+- area:'Restricted technical area',acesso:'Request access and confirm your email. Then wait for approval.',abrir:'Open the manual center',
++ area:'Technical manuals',acesso:'Request access below. Already approved? Use the same button in the browser you signed up with.',abrir:'Request access or open manuals',
+ }
+ const es:Textos={
+- codigo:'es',titulo:'Guía de uso',pergunta:'¿Qué quieres hacer?',menu:'Menú',idioma:'Idioma',baixar:'Descargar la guía en PDF',
++ codigo:'es',titulo:'Guía de uso',pergunta:'Guía rápida sin registro',menu:'Menú',idioma:'Idioma',baixar:'Descargar la guía en PDF',
+  lavadora:{nome:'Lavadora',resumo:'Elegir el programa e iniciar',foto:'Panel de la lavadora con el programa Lavagem Normal en pantalla y la tecla F2 resaltada'},
+  secadora:{nome:'Secadora',resumo:'Elegir el ciclo de secado',foto:'Panel de la secadora con el programa Secagem Rápida en pantalla y la tecla PGM resaltada'},
+  pagamento:{nome:'Pago',resumo:'Ya pagué y la máquina no se habilita',aviso:'No vuelvas a pagar',texto:'Si aparece “Aguardando pagamento”, espera la habilitación. Si el terminal aprobó el pago y la pantalla no cambia, anota la hora y el número de la máquina. Habla con el personal antes de volver a intentarlo.'},
+  escolha:['Elige con las flechas','Cuando se habilite, usa las flechas para elegir el programa adecuado. Confirma el nombre.'],
+  inicio:'Para iniciar, pulsa',confira:'Comprueba la tecla indicada al pie de la pantalla. Si aparece “Aguardando pagamento”, espera la habilitación.',
+- area:'Área técnica restringida',acesso:'Solicita acceso y confirma tu correo. Después, espera la aprobación.',abrir:'Abrir el centro de manuales',
++ area:'Manuales técnicos',acesso:'Solicita acceso abajo. ¿Ya tienes autorización? Usa el mismo botón en el navegador donde te registraste.',abrir:'Solicitar acceso o abrir manuales',
+ }
+ export const idiomas={pt,en,es}
+ export type Idioma=keyof typeof idiomas
+diff --git a/scripts/gerar-guia.mjs b/scripts/gerar-guia.mjs
+index 5255508..de056d9 100644
+--- a/scripts/gerar-guia.mjs
++++ b/scripts/gerar-guia.mjs
+@@ -13,9 +13,9 @@ const link=(lingua,tela)=>'/'+[lingua!=='pt'&&lingua,tela].filter(Boolean).join(
+ const foto=(nome,alt,legenda)=>`<figure><img src="/guia-publico/${nome}.webp" alt="${limpo(alt)}" width="840" height="840">${legenda?`<figcaption>${limpo(legenda)}</figcaption>`:''}</figure>`
+ 
+ function conteudo(t,lingua,tela){
+- if(!tela)return `<h2>${limpo(t.pergunta)}</h2>
++ if(!tela)return `<section class="sheetlike manual-access"><h2>${limpo(t.area)}</h2><p>${limpo(t.acesso)}</p><a class="cta full" href="${central}">${limpo(t.abrir)}</a></section>
++<h2>${limpo(t.pergunta)}</h2>
+ <ul class="choices">${telas.map(x=>`<li><a class="${x}" href="${link(lingua,x)}"><b>${limpo(t[x].nome)}</b><span>${limpo(t[x].resumo)}</span></a></li>`).join('')}</ul>
+-<section class="sheetlike"><h2>${limpo(t.area)}</h2><p>${limpo(t.acesso)}</p><a href="${central}">${limpo(t.abrir)}</a></section>
+ <p class="hint"><a href="/guia-publico/guia-de-operacao.pdf" download>${limpo(t.baixar)}</a></p>`
+  const corpo=tela==='pagamento'
+   ?`<div class="pair">${foto('lavadora-pagamento','Aguardando pagamento',t.lavadora.nome)}${foto('secadora-pagamento','Aguardando pagamento',t.secadora.nome)}</div>

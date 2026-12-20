@@ -1,0 +1,14 @@
+diff --git a/scripts/gerar-guia.mjs b/scripts/gerar-guia.mjs
+--- a/scripts/gerar-guia.mjs
++++ b/scripts/gerar-guia.mjs
+@@ -7,5 +7,9 @@
+ 
+ // Endereço publicado da central, o mesmo que está no PDF do guia.
+-const central='https://mectec-central-manuais-rg.mectec-rg.chatgpt.site/'
++const destino = new URL(process.env.CENTRAL_URL || 'https://mectec-central-manuais-rg.mectec-rg.chatgpt.site/')
++if(destino.protocol!=='https:' || destino.username || destino.password || destino.pathname!=='/' || destino.search || destino.hash){
++  throw Error('Configure CENTRAL_URL com a origem HTTPS da Central')
++}
++const central=destino.origin+'/'
+ const raiz=fileURLToPath(new URL('../',import.meta.url)),saida=path.join(raiz,'guia-estatico')
+ const limpo=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])

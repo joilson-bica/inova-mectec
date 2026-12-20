@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vercel/
+.env*
+!.env.example
+*.pdf
+*.bin
+*.pem
+*.log
+*.sql.gz
+manuais/
+tests/
