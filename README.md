@@ -11,7 +11,7 @@ Use Node.js 24 e npm. Execute dentro da pasta extraída.
     npm test
     npm run build
 
-Os seis testes usam PGlite (PostgreSQL local em memória) e respostas simuladas do Supabase Auth. O build gera dist. A pasta dist sozinha não inclui a API. Não rode a Central pelo file://.
+Os sete testes usam PGlite (PostgreSQL local em memória) e respostas simuladas do Supabase Auth e da API REST. O build gera dist. A pasta dist sozinha não inclui a API. Não rode a Central pelo file://.
 
 ## 2. Preparar um Supabase de homologação
 
@@ -22,20 +22,15 @@ Copie .env.example para .env.local. Preencha com os valores da homologação. Nu
 | Variável | Origem |
 |---|---|
 | SUPABASE_URL | URL do projeto no formato https://REF.supabase.co sem barra final |
-| SUPABASE_PUBLISHABLE_KEY | Chave publicável do projeto. Não usar service_role |
+| SUPABASE_PUBLISHABLE_KEY | Chave publicável do projeto (sb_publishable_…). Usada só no login do administrador |
+| SUPABASE_SECRET_KEY | Chave secreta (sb_secret_…), em Settings > API Keys. Só no servidor (Vercel) e no .env.local, nunca no navegador |
 | ADMIN_UID | UUID exato do administrador confirmado |
 | MECTEC_WHATSAPP | Número internacional verificado, somente dígitos com 55 e DDD |
 | APP_ORIGIN | Origem HTTPS exata da Central, sem caminho nem barra final. Pode omitir em Preview se usar o domínio automático VERCEL_URL |
-| DATABASE_URL | URI do pooler transacional do Supabase na porta 6543. Troque postgres.REF por central_runtime.REF e use uma nova senha aleatória de pelo menos 32 caracteres |
-| DB_CA | Opcional se o certificado já for confiável. Se necessário use o certificado CA do Supabase em PEM com quebras representadas por `\n`. A validação TLS fica ativa |
 
-Acrescente **somente no .env.local** IMPORT_DATABASE_URL com a URI do proprietário postgres.REF, mesmo host e mesmo banco do pooler. Use senhas codificadas para URI e remova os parâmetros de consulta das duas URIs. Para gerar a senha exclusiva do papel restrito, use um gerenciador de senhas ou `node -p "require('node:crypto').randomBytes(32).toString('hex')"` em terminal privado.
+A Central não conecta direto no Postgres: tudo passa pela SUPABASE_URL. Abra o **SQL Editor** do Supabase, cole o conteúdo de supabase/01.sql e rode. O SQL é idempotente e pode ser rodado de novo depois de atualizações.
 
-Leia supabase/01.sql e rode uma única vez em ambiente novo.
-
-    node --env-file=.env.local scripts/setup.mjs
-
-O script cria o esquema, as políticas e o papel restrito, depois configura a senha. Se o papel existir, ele para sem trocar a senha. Para manutenção, revise o SQL no editor do Supabase. Não exponha o esquema central na Data API. A API usa pg e SQL parametrizado. O papel da Vercel pode ler páginas, mas não gravá-las. Os arquivos ficam em PostgreSQL como WebP, não em diretório público.
+Ele cria o esquema central (fora da Data API, não exponha esse esquema) e as funções public.central_q, public.central_import_page e public.central_import_commit. As funções aceitam só uma lista fixa de consultas parametrizadas e só a chave secreta (papel service_role) pode executá-las. A chave publicável e os visitantes não alcançam as tabelas. Os arquivos ficam em PostgreSQL como WebP, não em diretório público.
 
 ## 3. Importar os documentos
 
@@ -62,12 +57,12 @@ Para os itens 10 a 12, fornecer uma página por idioma, na ordem PT, EN, ES. Rev
     node --env-file=.env.local scripts/import.mjs "/caminho/absoluto/pdfs" --apply
     node --env-file=.env.local scripts/check.mjs
 
-No Windows use, por exemplo, "C:\\MECTEC\\pdfs". A importação substitui apenas os livros fornecidos, em uma transação por livro. Faça backup antes de reimportar. O último comando exige todos os 12 livros e o usuário restrito. Retire IMPORT_DATABASE_URL do arquivo local depois da carga.
+No Windows use, por exemplo, "C:\\MECTEC\\pdfs". A importação usa SUPABASE_URL e SUPABASE_SECRET_KEY do .env.local. Ela envia as páginas de cada livro para uma área de carga e só troca o livro quando todas chegaram, então um livro incompleto não substitui o anterior. Substitui apenas os livros fornecidos. Faça backup antes de reimportar. O último comando confere se os 12 livros estão completos.
 
 ## 4. Publicar e validar
 
 1. Faça commit em repositório privado, sem .env.local, PDFs ou segredos. No Vercel importe a pasta como projeto separado, preset Other, Node 24. O vercel.json define instalação, build e saída. A função api/central.js roda no servidor.
-2. Cadastre as variáveis da tabela no ambiente correspondente. Nunca configure IMPORT_DATABASE_URL na Vercel. Use bancos distintos para Preview e Production. Reimplante depois de definir APP_ORIGIN. A API só aceita a origem configurada. Para Preview, teste pela URL automática exata quando APP_ORIGIN estiver ausente.
+2. Cadastre as variáveis da tabela no ambiente correspondente. Remova DATABASE_URL, DB_CA e IMPORT_DATABASE_URL se existirem de versões anteriores. Se a API responder erro 500, veja a mensagem "Central …" nos logs da função na Vercel. Use bancos distintos para Preview e Production. Reimplante depois de definir APP_ORIGIN. A API só aceita a origem configurada. Para Preview, teste pela URL automática exata quando APP_ORIGIN estiver ausente.
 3. Abra /?modo=admin e entre com o administrador. Em outro celular, abra /?modo=visitante. Faça um cadastro de teste, envie a mensagem, confirme referência e número e libere um perfil. Teste bloqueio, expiração, mudança de perfil, outro navegador e reuso do código. Verifique que o painel não abre como visitante. O código vence em até 15 minutos. O login administrativo exige nova entrada ao vencer a sessão.
 4. Valide manual por manual. Operador abre 10–12. Cliente abre 10–14. Técnico abre 1–14. Confira o histórico. O registro confirma uma solicitação, não prova leitura nem entrega pelo WhatsApp. Os dados do painel não são paginados. Antes de escalar, revisar retenção, limites de tráfego e volume do banco.
 5. Planeje a transição dos usuários. Não há migração automática de históricos, autorizações ou cookies do Sites. Para este pacote, faça novo cadastro e validação no domínio novo. Mantenha o anterior disponível até concluir a transferência ou providencie migração revisada antes da troca.

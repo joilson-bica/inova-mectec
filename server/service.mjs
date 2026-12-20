@@ -8,45 +8,28 @@ const fail = (error = "Sem permissão.", status = 403) => ({
   data: { error },
 });
 const ok = (data = {}, session) => ({ status: 200, data, session });
-export async function service(c, input, ctx) {
+// `q(nome, ...valores)` executa uma consulta nomeada de public.central_q (supabase/01.sql).
+export async function service(q, input, ctx) {
   const { admin, token, origin, whatsapp, adminEmail, ip } = ctx;
   const { op, id, b, p, level, days } = input;
   const now = Date.now();
-  const rows = async (q, ...args) => (await c.query(q, args)).rows;
+  const rows = q;
   const one = async (...args) => (await rows(...args))[0];
-  const log = (email, label, book = 0) =>
-    rows(
-      "insert into central.events(email,label,book,at) values($1,$2,$3,$4)",
-      email,
-      label,
-      book,
-      now,
-    );
+  const log = (email, label, book = 0) => rows("log", email, label, book, now);
   async function issue(uid, end) {
     const secret = randomBytes(32).toString("hex");
-    await rows(
-      "insert into central.sessions values($1,$2,$3)",
-      digest(secret),
-      uid,
-      end,
-    );
+    await rows("session_new", digest(secret), uid, end);
     return ok({ ok: true }, secret);
   }
   if (["whatsapp", "redeemReturn", "login"].includes(op)) {
     const key = digest(ip + "|" + op + "|" + Math.floor(now / 600000));
-    await rows("delete from central.limits where ends<$1", now);
-    const r = await one(
-      "insert into central.limits values($1,1,$2) on conflict(key) do update set n=central.limits.n+1 returning n",
-      key,
-      now + 600000,
-    );
+    // Também apaga limites, sessões e códigos vencidos.
+    const r = await one("limit", key, now, now + 600000);
     if (r.n > 15) return fail("Muitas tentativas. Aguarde dez minutos.", 429);
     if (op === "login") return ok();
-    await rows("delete from central.sessions where expires<=$1", now);
-    await rows("delete from central.codes where expires<=$1", now);
   }
   if (op === "logout") {
-    await rows("delete from central.sessions where hash=$1", digest(token));
+    await rows("session_del", digest(token));
     return ok({}, "");
   }
   if (op === "whatsapp") {
@@ -70,24 +53,12 @@ export async function service(c, input, ctx) {
       return fail("Confira nome, e-mail e telefone.", 400);
     if (
       (
-        await one(
-          "select count(*) as n from central.people where (email=$1 or phone=$2) and created>$3",
-          email,
-          tel,
-          now - 3600000,
-        )
+        await one("signups", email, tel, now - 3600000)
       ).n >= 5
     )
       return fail("Aguarde antes de repetir o cadastro.", 429);
     const uid = "wa:" + randomUUID();
-    await rows(
-      "insert into central.people(id,name,email,phone,changed,created) values($1,$2,$3,$4,$5,$5)",
-      uid,
-      name.trim(),
-      email,
-      tel,
-      now,
-    );
+    await rows("person_new", uid, name.trim(), email, tel, now);
     return issue(uid, now + 31 * day);
   }
   if (op === "redeemReturn") {
@@ -99,30 +70,15 @@ export async function service(c, input, ctx) {
     if (typeof input.code !== "string" || !/^[A-F0-9]{24}$/.test(input.code))
       return invalid();
     const hash = digest(input.code);
-    const user = await one(
-      "select p.* from central.people p join central.codes k on k.uid=p.id where k.hash=$1 and p.status='active' and p.expires>$2 for update of p",
-      hash,
-      now,
-    );
-    if (
-      !user ||
-      !(await one(
-        "delete from central.codes where hash=$1 and expires>$2 returning uid",
-        hash,
-        Date.now(),
-      ))
-    )
-      return invalid();
+    // Apaga o código e devolve a pessoa numa só operação: uso único.
+    const user = await one("redeem", hash, Date.now());
+    if (!user) return invalid();
     await log(user.email, "Acesso recuperado");
     return issue(user.id, +user.expires);
   }
   const visitor = admin
     ? null
-    : await one(
-        "select p.* from central.sessions s join central.people p on p.id=s.uid where hash=$1 and s.expires>$2",
-        digest(token),
-        now,
-      );
+    : await one("visitor", digest(token), now);
   const active = visitor?.status === "active" && +visitor.expires > now;
   if (op === "read") {
     if (
@@ -136,25 +92,11 @@ export async function service(c, input, ctx) {
     )
       return fail();
     const email = admin ? adminEmail : visitor.email;
-    const page =
-      b <= 12
-        ? await one(
-            "select encode(image,'base64') as image,links from central.pages where book=$1 and page=$2",
-            b,
-            p,
-          )
-        : null;
+    const page = b <= 12 ? await one("page", b, p) : null;
     if (b <= 12 && !page)
       return fail("Esta página ainda não foi importada. Avise a MECTEC.", 400);
-    if (
-      !(await one(
-        "select 1 from central.events where email=$1 and book=$2 and at>$3 and label='Consulta'",
-        email,
-        b,
-        now - 60000,
-      ))
-    )
-      await log(email, "Consulta", b);
+    // Registra a consulta, no máximo uma por minuto por manual.
+    await rows("consult", email, b, now);
     if (page) return ok(page);
     if (b === 13 || b === 14)
       return ok({
@@ -222,10 +164,7 @@ export async function service(c, input, ctx) {
   }
   if (op !== "status") {
     if (typeof id !== "string") return fail();
-    const person = await one(
-      "select * from central.people where id=$1 for update",
-      id,
-    );
+    const person = await one("person", id);
     if (!person) return fail();
     const live =
       person.status === "active" &&
@@ -237,60 +176,31 @@ export async function service(c, input, ctx) {
       levels.includes(level) &&
       [1, 7, 30].includes(days)
     ) {
-      await rows(
-        "update central.people set status='active',level=$1,expires=$2,changed=$3,sent=null where id=$4",
-        level,
-        now + days * day,
-        now,
-        id,
-      );
+      await rows("approve", level, now + days * day, now, id);
       action = "Liberação • " + level + " • " + days + " dia(s)";
     } else if (op === "block") {
-      await rows(
-        "update central.people set status='blocked',expires=0,changed=$1 where id=$2",
-        now,
-        id,
-      );
-      await rows("delete from central.sessions where uid=$1", id);
+      await rows("block", now, id); // também encerra as sessões
       action = "Bloqueio";
     } else if (live && op === "reclassify" && levels.includes(level)) {
-      await rows(
-        "update central.people set level=$1,changed=$2 where id=$3",
-        level,
-        now,
-        id,
-      );
+      await rows("reclassify", level, now, id);
       action = "Perfil: " + level;
     } else if (live && ["noticeSent", "noticeUndo"].includes(op)) {
-      await rows(
-        "update central.people set sent=$1 where id=$2",
-        op === "noticeSent" ? now : null,
-        id,
-      );
+      await rows("notice", op === "noticeSent" ? now : null, id);
       action =
         op === "noticeSent" ? "Envio marcado manualmente" : "Marcação desfeita";
     } else if (live && op === "prepareReturn" && input.phone === person.phone) {
       const pass = randomBytes(12).toString("hex").toUpperCase(),
         end = Math.min(now + 900000, +person.expires);
-      await rows(
-        "insert into central.codes values($1,$2,$3) on conflict(uid) do update set hash=excluded.hash,expires=excluded.expires",
-        id,
-        digest(pass),
-        end,
-      );
+      await rows("code_new", id, digest(pass), end);
       await log(person.email, "Código gerado");
       return ok({ pass, end });
     } else return fail();
     if (["block", "approve", "reclassify"].includes(op))
-      await rows("delete from central.codes where uid=$1", id);
+      await rows("code_clear", id);
     await log(person.email, action);
   }
-  const people = await rows(
-    "select * from central.people order by changed desc",
-  );
-  const events = await rows(
-    "select email,label,book,at from central.events order by id desc limit 300",
-  );
+  const people = await rows("people");
+  const events = await rows("events");
   return ok({
     admin: true,
     owner: true,

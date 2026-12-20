@@ -1,6 +1,6 @@
-import { connect, transaction } from "../server/db.mjs";
+import { supabase } from "../server/db.mjs";
 import { service } from "../server/service.mjs";
-let pool;
+let db;
 const cookie = (key, value, age) =>
   "__Host-" +
   key +
@@ -17,14 +17,14 @@ export default async function handler(req, res) {
       SUPABASE_PUBLISHABLE_KEY: key,
       ADMIN_UID: uid,
       MECTEC_WHATSAPP: whatsapp,
-      DATABASE_URL: uri,
+      SUPABASE_SECRET_KEY: secret,
     } = process.env;
     const origin =
       process.env.APP_ORIGIN || "https://" + process.env.VERCEL_URL;
     if (
       !key ||
       !uid ||
-      !uri ||
+      !secret ||
       !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) ||
       !/^\d{10,15}$/.test(whatsapp || "")
     )
@@ -69,8 +69,8 @@ export default async function handler(req, res) {
         },
         signal: AbortSignal.timeout(6000),
       });
-    pool ??= connect(uri);
-    const run = () => transaction(pool, (c) => service(c, input, ctx));
+    db ??= supabase(url, secret);
+    const run = () => service(db.q, input, ctx);
     if (input.op === "login") {
       const limit = await run();
       if (limit.status !== 200) return stop(limit.status, limit.data.error);
@@ -116,7 +116,8 @@ export default async function handler(req, res) {
       );
     return res.status(out.status).json(out.data);
   } catch (e) {
-    console.error("Central", e?.code || "internal");
+    // Aparece nos logs da Vercel (Functions). Não inclui chaves nem dados do pedido.
+    console.error("Central", e?.code || "internal", e?.message || "");
     return stop(500, "Serviço indisponível. Tente novamente.");
   }
 }

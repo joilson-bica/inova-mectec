@@ -8,6 +8,7 @@ import { context } from "esbuild";
 import { PGlite } from "@electric-sql/pglite";
 import { createCanvas } from "@napi-rs/canvas";
 import { service } from "../server/service.mjs";
+import { local } from "../server/db.mjs";
 import { books, lengths } from "../ui/books.mjs";
 
 const porta = Number(process.env.PORT || process.argv[2] || 3000);
@@ -52,7 +53,7 @@ async function api(req, corpo) {
   if (!input || typeof input.op !== "string" || corpo.length > 4096) return [400, { error: "Pedido inválido." }];
   const cookie = (nome) => req.headers.cookie?.split(/; */).find((s) => s.startsWith("__Host-" + nome + "="))?.slice(8 + nome.length) || "";
   const ctx = { admin: false, origin: origem, whatsapp: WHATSAPP, token: cookie("visitor"), ip: "local" };
-  const rodar = () => db.transaction((c) => service(c, input, ctx));
+  const rodar = () => db.transaction((c) => service(local(c), input, ctx));
   const extra = [];
   if (input.op === "login") {
     const limite = await rodar();

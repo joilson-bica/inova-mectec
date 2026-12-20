@@ -2,7 +2,7 @@ import { createCanvas } from "@napi-rs/canvas";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { connect, transaction } from "../server/db.mjs";
+import { supabase } from "../server/db.mjs";
 import { lengths, books } from "../ui/books.mjs";
 const dry = process.argv.includes("--check");
 const folder = process.argv[2];
@@ -18,17 +18,17 @@ const files = readdirSync(folder).filter((f) =>
   /^([1-9]|1[012])\.pdf$/i.test(f),
 );
 if (!files.length) throw Error("Esperado 1.pdf a 12.pdf.");
-if (
-  !dry &&
-  (!process.env.IMPORT_DATABASE_URL || !process.argv.includes("--apply"))
-)
-  throw Error("Use --check ou configure IMPORT_DATABASE_URL e use --apply.");
-const pool = dry ? null : connect(process.env.IMPORT_DATABASE_URL);
+const { SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret } = process.env;
+if (!dry && (!url || !secret || !process.argv.includes("--apply")))
+  throw Error(
+    "Use --check ou configure SUPABASE_URL e SUPABASE_SECRET_KEY e use --apply.",
+  );
+const db = dry ? null : supabase(url, secret, 120000);
 const asset = (name) =>
   path
     .join(process.cwd(), "node_modules", "pdfjs-dist", name)
     .replaceAll("\\", "/") + "/";
-try {
+{
   for (const file of files) {
     const b = parseInt(file);
     const task = getDocument({
@@ -68,23 +68,19 @@ try {
         const image = await canvas.encode("webp", 82);
         if (image.length > 2400000)
           throw Error("Página muito grande: " + (p + 1));
-        pages.push([
-          b,
-          p,
-          image,
-          JSON.stringify(await links(pdf, page, viewport, b, pdf.numPages)),
-        ]);
+        pages.push({
+          _b: b,
+          _p: p,
+          _image: image.toString("base64"),
+          _links: await links(pdf, page, viewport, b, pdf.numPages),
+        });
         page.cleanup();
       }
-      if (pool)
-        await transaction(pool, async (c) => {
-          await c.query("delete from central.pages where book=$1", [b]);
-          for (const row of pages)
-            await c.query(
-              "insert into central.pages(book,page,image,links) values($1,$2,$3,$4)",
-              row,
-            );
-        });
+      // Envia as páginas para a área de carga e troca o livro inteiro de uma vez.
+      if (db) {
+        for (const row of pages) await db.rpc("central_import_page", row);
+        await db.rpc("central_import_commit", { _b: b, _n: pages.length });
+      }
       console.log(
         dry ? "Conferido" : "Importado",
         file,
@@ -95,8 +91,6 @@ try {
       await task.destroy();
     }
   }
-} finally {
-  await pool?.end();
 }
 /** Áreas clicáveis do PDF, em porcentagem da página: [x, y, largura, altura, destino]. */
 async function links(pdf, page, viewport, b, total) {

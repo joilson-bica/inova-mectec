@@ -5,9 +5,17 @@ import { PGlite } from "@electric-sql/pglite";
 import { service } from "../server/service.mjs";
 import { extractPass, accessNotice } from "../ui/notify.ts";
 import { levels } from "../ui/profiles.mjs";
-import pg from "pg";
+import { local } from "../server/db.mjs";
 import handler from "../api/central.js";
 const db = new PGlite();
+const SECRET = "sb_secret_teste";
+// Simula a API REST do Supabase: /rest/v1/rpc/central_q executa a mesma função no PGlite.
+async function rpc(url, options) {
+  assert.ok(url.startsWith("https://teste.supabase.co/rest/v1/rpc/central_q"));
+  assert.equal(options.headers.apikey, SECRET);
+  const { q, a } = JSON.parse(options.body);
+  return Response.json(await local(db)(q, ...a));
+}
 const sql = readFileSync("supabase/01.sql", "utf8");
 const admin = {
   admin: true,
@@ -23,14 +31,27 @@ const guest = {
   token: "",
 };
 const call = (ctx, op, data = {}) =>
-  db.transaction((c) => service(c, { op, ...data }, ctx));
-test("SQL idempotente, páginas privadas, papel da aplicação", async () => {
+  db.transaction((c) => service(local(c), { op, ...data }, ctx));
+test("SQL idempotente, só a chave secreta acessa o banco", async () => {
+  await db.exec(
+    "create role anon; create role authenticated; create role service_role",
+  );
   await db.exec(sql);
   await db.exec(sql);
   await db.exec(
-    "insert into central.pages(book,page,image) select i,0,decode('ff','hex') from generate_series(1,12) i; set role central_runtime",
+    "insert into central.pages(book,page,image) select i,0,decode('ff','hex') from generate_series(1,12) i",
   );
-  await assert.rejects(db.query("delete from central.pages"));
+  for (const role of ["anon", "authenticated"]) {
+    await db.exec("set role " + role);
+    await assert.rejects(db.query("select public.central_q('people')"));
+    await assert.rejects(db.query("select * from central.pages"));
+    await db.exec("reset role");
+  }
+  await db.exec("set role service_role");
+  assert.deepEqual(await local(db)("people"), []);
+  await assert.rejects(db.query("select * from central.pages"));
+  await assert.rejects(local(db)("drop table central.pages"));
+  await db.exec("reset role");
   assert.equal((await call(guest, "read", { b: 1, p: 0 })).status, 403);
   assert.equal((await call(guest, "status")).data.status, "guest");
 });
@@ -96,14 +117,11 @@ test("API Vercel com Auth simulado, cookies e origem", async (t) => {
     ADMIN_UID: "owner",
     APP_ORIGIN: origin,
     MECTEC_WHATSAPP: guest.whatsapp,
-    DATABASE_URL: "postgres://example.invalid/db",
+    SUPABASE_SECRET_KEY: SECRET,
   });
-  t.mock.method(pg.Pool.prototype, "connect", async () => ({
-    query: db.query.bind(db),
-    release() {},
-  }));
   let uid = "stranger";
   t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.includes("/rest/v1/")) return rpc(url, options);
     const user = { id: uid, email: admin.adminEmail, email_confirmed_at: "ok" };
     if (url.endsWith("/user")) {
       assert.equal(options.headers.Authorization, "Bearer fake");
@@ -159,12 +177,22 @@ test("API Vercel com Auth simulado, cookies e origem", async (t) => {
   );
   assert.equal((await request("status")).code, 401);
 });
+test("Importação troca o livro inteiro só quando completo", async () => {
+  const page = (p, image) =>
+    db.query("select public.central_import_page(5,$1,$2,'[]')", [p, image]);
+  const commit = (n) => db.query("select public.central_import_commit(5,$1)", [n]);
+  await page(0, "qg==");
+  await assert.rejects(commit(2)); // falta a página 1: nada muda
+  assert.equal((await local(db)("page", 5, 0))[0].image, "/w==");
+  await page(1, "qg==");
+  await commit(2);
+  const [row] = (await local(db)("pages")).filter((r) => r.book === 5);
+  assert.deepEqual(row, { book: 5, n: 2, start: 0, last: 1 });
+  assert.equal((await local(db)("page", 5, 0))[0].image, "qg==");
+});
 test.after(() => db.close());
 test("API completa do visitante e alteração de perfil sem renovar", async (t) => {
-  t.mock.method(pg.Pool.prototype, "connect", async () => ({
-    query: db.query.bind(db),
-    release() {},
-  }));
+  t.mock.method(globalThis, "fetch", rpc);
   let cookie = "";
   async function send(op, body = {}) {
     const r = {
