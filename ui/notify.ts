@@ -50,7 +50,13 @@ export function accessNotice(person: any, now = Date.now(), pass = "") {
         "Pelo QR Code, toque em *Acessar manuais*. Sua lista abre automaticamente no navegador do cadastro.",
         "Se o pedido ainda aparecer, toque em *Verificar liberação*.",
       ].join("\n\n");
-  return "https://wa.me/" + number + "?text=" + encodeURIComponent(msg);
+  // Link direto (sem o redirecionamento do wa.me, que troca emojis por �).
+  return (
+    "https://api.whatsapp.com/send?phone=" +
+    number +
+    "&text=" +
+    encodeURIComponent(msg)
+  );
 }
 
 /** Link que abre a Central já entrando com o código (ver `codeFromLink`). */
