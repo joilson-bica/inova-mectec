@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { accessNotice, recipient, extractPass } from "./notify";
+import { accessNotice, recipient, extractPass, codeFromLink } from "./notify";
 import { allows, levels, scope } from "./profiles.mjs";
 import { books, lengths } from "./books.mjs";
 const when = (n: number) =>
@@ -161,19 +161,24 @@ function Notice({
                 )
               )
                 return;
+              // Abre a aba no clique e manda a mensagem com o link de entrada direta.
+              const tab = window.open("about:blank", "_blank");
               work(true);
               warn("");
               info("");
               issue(undefined);
               try {
-                issue(
-                  await api("prepareReturn", {
-                    id: person.id,
-                    phone: person.phone,
-                    expires: person.expires,
-                  }),
-                );
+                const fresh = await api("prepareReturn", {
+                  id: person.id,
+                  phone: person.phone,
+                  expires: person.expires,
+                });
+                issue(fresh);
+                const link = accessNotice(person, Date.now(), fresh.pass);
+                if (tab) tab.location.href = link;
+                tried();
               } catch (e: any) {
+                tab?.close();
                 warn(e.message);
               } finally {
                 work(false);
@@ -183,16 +188,16 @@ function Notice({
             {working
               ? "Gerando…"
               : issued
-                ? "Gerar outro código"
-                : "Gerar código para WhatsApp"}
+                ? "Gerar outro link e enviar"
+                : "Enviar link de acesso pelo WhatsApp"}
           </button>
           {failure && <p role="alert">{failure}</p>}
           {issued ? (
             <CopyPass key={issued.end} issued={issued} />
           ) : (
             <small>
-              Para abrir em outro navegador, envie um código pessoal de uso
-              único. Confira o número antes de gerar.
+              Envia um link pessoal que já entra nos manuais (uso único, 15
+              minutos). Confira o número antes de enviar.
             </small>
           )}
         </>
@@ -291,7 +296,8 @@ export default function Portal({
     [loc, open] = useState<number[]>([0, 0]),
     [frame, display] = useState<any>(),
     [filter, choose] = useState("Todos"),
-    [zoom, enlarge] = useState(false);
+    [zoom, enlarge] = useState(false),
+    [waLink, openWa] = useState("");
   const [choices, pick] = useState<Record<string, string>>({});
   const selected = (u: any) =>
     choices[u.id] || (u.status === "active" ? u.level || "Técnico" : "");
@@ -361,11 +367,13 @@ export default function Portal({
             person.phone +
             ") " +
             period +
-            " e preparar o aviso?",
+            " e enviar o link de acesso pelo WhatsApp?",
         )
       )
         return;
     }
+    // Abre a aba já no clique (senão o navegador bloqueia) e manda o WhatsApp depois.
+    const tab = window.open("about:blank", "_blank");
     wait(true);
     error("");
     try {
@@ -382,14 +390,24 @@ export default function Portal({
         fresh.people?.find(
           (u: any) => u.id === person.id && u.phone === person.phone,
         );
-      const url = accessNotice(target);
-      if (!url)
+      if (!accessNotice(target))
         throw Error("Confira o cadastro e o prazo de acesso antes de avisar.");
+      const ref = { id: target.id, expires: target.expires };
+      // Gera o código de uso único e coloca no link: o visitante só toca e entra.
+      const pass = target.id.startsWith("wa:")
+        ? (await api("prepareReturn", { ...ref, phone: target.phone })).pass
+        : "";
+      const url = accessNotice(target, Date.now(), pass);
+      // Se o navegador bloqueou a aba, mostra um botão em vez de sair do painel.
+      if (tab) tab.location.href = url;
+      else openWa(url);
+      set(await api("noticeSent", ref));
       show("Pessoas");
       choose("Todos");
       search("");
       setFocusId(person.id);
     } catch (e: any) {
+      tab?.close();
       error(e.message);
     } finally {
       wait(false);
@@ -405,7 +423,37 @@ export default function Portal({
     }
   }, [focusId, busy]);
   useEffect(() => {
-    act();
+    // Link do WhatsApp com ?codigo=…: entra sozinho, sem o visitante colar nada.
+    const code = manager ? "" : codeFromLink(location.search);
+    if (!code) {
+      act();
+      return;
+    }
+    const clean = new URL(location.href);
+    clean.searchParams.delete("codigo");
+    history.replaceState(null, "", clean.pathname + clean.search);
+    (async () => {
+      wait(true);
+      error("");
+      try {
+        await api("redeemReturn", { code });
+        set(await api("status"));
+      } catch (e: any) {
+        // Código vencido ou já usado: se a pessoa já está liberada (link aberto de
+        // novo), segue normal; senão mostra o motivo no campo de código.
+        let now: any;
+        try {
+          now = await api("status");
+          set(now);
+        } catch {}
+        if (now?.status !== "active") {
+          error(e.message);
+          toggle(true);
+        }
+      } finally {
+        wait(false);
+      }
+    })();
   }, []);
   useEffect(() => {
     if (!b) return;
@@ -533,10 +581,27 @@ export default function Portal({
       )}
     </div>
   );
-  const msg = err && (
-    <p role="alert">
-      {err} <button onClick={() => location.reload()}>Recarregar</button>
-    </p>
+  const msg = (err || waLink) && (
+    <>
+      {err && (
+        <p role="alert">
+          {err} <button onClick={() => location.reload()}>Recarregar</button>
+        </p>
+      )}
+      {waLink && (
+        <p>
+          <a
+            className="cta wa"
+            href={waLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => openWa("")}
+          >
+            Abrir WhatsApp com o link de acesso ↗
+          </a>
+        </p>
+      )}
+    </>
   );
   if (!data) return msg || <p>Carregando a central…</p>;
   if (manager && !data.admin)
@@ -1100,7 +1165,7 @@ export default function Portal({
                               )
                             }
                           >
-                            Liberar e preparar aviso
+                            Liberar e enviar pelo WhatsApp
                           </button>
                         )}
                         <button

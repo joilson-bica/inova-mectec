@@ -31,9 +31,10 @@ export function accessNotice(person: any, now = Date.now(), pass = "") {
           ". Acesso até " +
           until +
           " (Brasília).",
-        location.origin + "/?modo=visitante",
-        "Se aparecer o cadastro, toque em *Já tenho autorização*. Cole o código ou a mensagem inteira e toque em *Abrir meus manuais*.",
-        "🔐 *CÓDIGO DE ACESSO • COPIE E COLE*\nUso único. Válido por 15 minutos após a geração. Não compartilhe.",
+        "📚 *Toque no link para abrir seus manuais:*",
+        accessLink(pass),
+        "O link entra sozinho, é de uso único e vale por 15 minutos. Não compartilhe.",
+        "Se o link não abrir, toque em *Já tenho autorização* na Central e cole este código:",
         pass,
       ].join("\n\n")
     : [
@@ -50,6 +51,16 @@ export function accessNotice(person: any, now = Date.now(), pass = "") {
         "Se o pedido ainda aparecer, toque em *Verificar liberação*.",
       ].join("\n\n");
   return "https://wa.me/" + number + "?text=" + encodeURIComponent(msg);
+}
+
+/** Link que abre a Central já entrando com o código (ver `codeFromLink`). */
+export const accessLink = (pass: string) =>
+  location.origin + "/?modo=visitante&codigo=" + pass;
+
+/** Código vindo do link do WhatsApp (?codigo=…), ou "" se não houver. */
+export function codeFromLink(search: string) {
+  const code = (new URLSearchParams(search).get("codigo") || "").toUpperCase();
+  return /^[A-F0-9]{24}$/.test(code) ? code : "";
 }
 
 export function extractPass(value: string) {

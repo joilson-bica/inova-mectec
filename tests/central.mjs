@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { service } from "../server/service.mjs";
-import { extractPass, accessNotice } from "../ui/notify.ts";
+import { extractPass, accessNotice, codeFromLink } from "../ui/notify.ts";
 import { levels } from "../ui/profiles.mjs";
 import { local } from "../server/db.mjs";
 import handler from "../api/central.js";
@@ -89,6 +89,10 @@ for (const [i, level] of levels.entries())
     ).searchParams.get("text");
     assert.equal(extractPass(msg), pass);
     assert.equal(extractPass(msg + "\n" + pass), "");
+    // O link da mensagem já leva o código e a Central o reconhece sozinha.
+    const link = msg.split("\n").find((l) => l.includes("codigo="));
+    assert.equal(codeFromLink(new URL(link).search), pass);
+    assert.equal(codeFromLink("?modo=visitante&codigo=xyz"), "");
     const redeem = (code) => call(guest, "redeemReturn", { code });
     assert.equal((await redeem(prev)).status, 400);
     const used = await Promise.all([redeem(pass), redeem(pass)]);
